@@ -57,7 +57,7 @@ function renderKpis(totals, generated) {
   $("#last-crawl").textContent = dateLabel(String(generated).slice(0, 10));
   $("#kpis").innerHTML = `
     <div class="kpi"><dt>Hospitals tracked</dt><dd>${fmt(n.total)}</dd><small>Active in the CMS Provider of Services</small></div>
-    <div class="kpi"><dt>Covered by the rule</dt><dd>${fmt(n.covered)}</dd><small>${fmt(n.exempt)} exempt (federal, some state psychiatric)</small></div>
+    <div class="kpi"><dt>Covered by the rule</dt><dd>${fmt(n.covered)}</dd><small>${fmt(n.exempt)} exempt (federal, tribal, some state psychiatric)</small></div>
     <div class="kpi"><dt><i class="dot ok"></i>Compliant</dt><dd>${share("pass").toFixed(1)}%</dd>
       <div class="bar" role="img" aria-label="${fmt(n.pass)} compliant, ${fmt(n.amber)} not machine readable, ${fmt(n.fail)} not compliant"><i style="width:${share("pass")}%;background:var(--ok)"></i><i style="width:${share("amber")}%;background:var(--warn)"></i><i style="width:${share("fail")}%;background:var(--bad)"></i></div></div>
     <div class="kpi"><dt>Price files listed</dt><dd>${fmt(totals.price_files)}</dd><small>${totals.total_gb ? `${fmt(Math.round(totals.total_gb))} GB in all` : "Distinct links"}</small></div>

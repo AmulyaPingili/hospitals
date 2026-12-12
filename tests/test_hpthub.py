@@ -1,3 +1,6 @@
+import csv
+import re
+
 import pandas as pd
 
 from hpthub import hpttxt, registry
@@ -459,3 +462,42 @@ def test_no_rule_is_permanently_shadowed():
 def test_the_shadowed_rule_check_does_not_depend_on_the_working_folder(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     test_no_rule_is_permanently_shadowed()
+
+
+def _cms_dir(tmp_path, rows):
+    (tmp_path / "hospital_general_information.csv").write_text(
+        "Facility ID,Facility Name,Address,City/Town,State,ZIP Code,Hospital Type,Hospital Ownership\n")
+    (tmp_path / "pos_hospitals.csv").write_text(
+        "PRVDR_NUM,FAC_NAME,ST_ADR,CITY_NAME,STATE_CD,ZIP_CD,PRVDR_CTGRY_SBTYP_CD,BED_CNT,GNRL_CNTL_TYPE_CD,PGM_TRMNTN_CD\n"
+        + "".join(f"{ccn},{name},1 MAIN ST,{city},{st},00000,01,20,{own},00\n" for ccn, name, city, st, own in rows))
+    return tmp_path
+
+
+def test_hospitals_run_by_an_indian_health_program_are_exempt(tmp_path):
+    """#18: 45 CFR 180.30(b)(2) deems compliant hospitals operated by an Indian Health Program, which includes
+    tribal health programs (25 U.S.C. 1603(12)). Hospitals with a source in indian_health_programs.csv are exempt,
+    whatever CMS lists as their ownership; a CMS "Tribal" hospital without a source is not."""
+    df = registry.build(_cms_dir(tmp_path, [
+        ("031320", "SAN CARLOS APACHE HEALTHCARE CORPORATION", "PERIDOT", "AZ", "10"),   # CMS: Tribal
+        ("340156", "CHEROKEE INDIAN HOSPITAL AUTHORITY", "CHEROKEE", "NC", "05"),        # CMS: Federal
+        ("370171", "W W HASTINGS INDIAN HOSPITAL", "TAHLEQUAH", "OK", "03"),             # CMS: non-profit
+        ("030113", "WHITERIVER PHS INDIAN HOSPITAL", "WHITERIVER", "AZ", "05"),          # IHS-run
+        ("999998", "EXAMPLE TRIBAL HOSPITAL", "NOWHERE", "OK", "10"),                    # Tribal, no source
+    ])).set_index("ccn")
+    for ccn in ("031320", "340156", "370171"):
+        assert df.loc[ccn, "hpt_exempt"], ccn
+        assert "Indian Health Program" in df.loc[ccn, "exempt_note"] and "180.30(b)(2)" in df.loc[ccn, "exempt_note"]
+    assert df.loc["030113", "hpt_exempt"] and "Indian Health Service" in df.loc["030113", "exempt_note"]
+    assert not df.loc["999998", "hpt_exempt"]
+
+
+def test_every_indian_health_program_hospital_cites_a_source():
+    with (registry.REG_DIR / "indian_health_programs.csv").open(newline="") as f:
+        rows = list(csv.DictReader(f))
+    assert rows
+    assert len({r["ccn"] for r in rows}) == len(rows)
+    for r in rows:
+        assert re.fullmatch(r"\d{6}", r["ccn"]), r
+        assert r["operator"].strip(), r
+        assert r["source"].split() and all(u.startswith("https://") for u in r["source"].split()), r
+        assert r["evidence"].strip(), r

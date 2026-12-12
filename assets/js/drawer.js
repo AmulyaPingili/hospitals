@@ -8,7 +8,7 @@ const EXPLANATIONS = {
   pass: "A live cms-hpt.txt at the hospital's website lists this hospital.",
   amber: "We could not confirm either way: the website refused automated access, is not known yet, or the match is uncertain.",
   fail: "The website has no cms-hpt.txt, its file does not list this hospital, or the price file link returns an error.",
-  exempt: "Federal hospitals are exempt from the rule. Some state psychiatric hospitals may be.",
+  exempt: "Federal hospitals and hospitals run by an Indian Health Program (IHS or a tribe) are exempt from the rule. Some state psychiatric hospitals may be.",
 };
 const FILES_SHOWN = 3;
 const CONFIDENCE_COLORS = { high: "var(--ok)", medium: "var(--warn)", low: "var(--bad)" };
