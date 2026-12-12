@@ -86,6 +86,24 @@ def test_sole_hospital_on_domain_gets_unclaimed_entries():
     assert m.loc[0, "match_status"] == "matched-sole"
 
 
+def test_same_city_siblings_each_keep_only_their_own_entry():
+    """#19: both Houston hospitals get the city bonus and reach 1.0 on both entries; the
+    name without the bonus decides, so neither takes the other's price file."""
+    reg = pd.DataFrame([
+        {"ccn": "450358", "name": "Houston Methodist Hospital", "city": "Houston", "state": "TX", "beds": "1",
+         "domains": "houstonmethodist.org"},
+        {"ccn": "670077", "name": "Houston Methodist West Hospital", "city": "Houston", "state": "TX", "beds": "1",
+         "domains": "houstonmethodist.org"},
+    ])
+    doms = pd.DataFrame([{"domain": "houstonmethodist.org", "found": True}])
+    ent = pd.DataFrame([
+        {"domain": "houstonmethodist.org", "location_name": "Houston Methodist Hospital", "mrf_url": "main", "source_page_url": ""},
+        {"domain": "houstonmethodist.org", "location_name": "Houston Methodist West Hospital", "mrf_url": "west", "source_page_url": ""},
+    ])
+    m = match(reg, doms, ent)
+    assert m.groupby("ccn")["mrf_url"].apply(list).to_dict() == {"450358": ["main"], "670077": ["west"]}
+
+
 def test_hospital_score_city_bonus():
     from hpthub.discover import hospital_score, name_score
     base = name_score("Beaumont Hospital - Dearborn", "Corewell Health Dearborn")

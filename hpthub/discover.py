@@ -360,12 +360,29 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
                                    for c, n, ci in rivals.get(d, []) if c != ccn), default=(0.0, 0))
         return best_owner[key]
 
+    raw_owner: dict[tuple[str, str, str], float] = {}
+
+    def rival_raw(d: str, loc: str, ccn: str, rs: float) -> float:
+        """Best name_score (no city bonus) among rivals whose hospital_score equals ``rs``."""
+        key = (d, loc, ccn)
+        if key not in raw_owner:
+            raw_owner[key] = max((name_score(n, loc) for c, n, ci in rivals.get(d, [])
+                                  if c != ccn and hospital_score(n, ci, loc) == rs), default=0.0)
+        return raw_owner[key]
+
     def owns(sc: float, d: str, loc: str, h) -> bool:
         """This hospital keeps the entry unless a rival on the domain scores higher
         and names at least as many of the entry's distinctive words (so
-        "Saint Thomas Rutherford" stays with the Rutherford hospital)."""
+        "Saint Thomas Rutherford" stays with the Rutherford hospital).
+
+        On a tie, the name without the city bonus decides: two hospitals in the same
+        city both get the bonus and can both reach 1.0, so "Houston Methodist West
+        Hospital" would otherwise go to Houston Methodist Hospital as well (#19)."""
         rs, rc = owner_score(d, loc, h["ccn"])
-        return sc >= rs or loc_cover(h["name"], h.get("city", ""), loc, common.get(d, frozenset())) > rc
+        cover = loc_cover(h["name"], h.get("city", ""), loc, common.get(d, frozenset()))
+        if sc == rs and cover <= rc and name_score(h["name"], loc) < rival_raw(d, loc, h["ccn"], rs):
+            return False
+        return sc >= rs or cover > rc
 
     overrides = load_location_overrides()
     out = []
