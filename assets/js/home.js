@@ -57,7 +57,7 @@ function renderKpis(totals, generated) {
   $("#last-crawl").textContent = dateLabel(String(generated).slice(0, 10));
   $("#kpis").innerHTML = `
     <div class="kpi"><dt>Hospitals tracked</dt><dd>${fmt(n.total)}</dd><small>Active in the CMS Provider of Services</small></div>
-    <div class="kpi"><dt>Covered by the rule</dt><dd>${fmt(n.covered)}</dd><small>${fmt(n.exempt)} exempt (federal, tribal, some state psychiatric)</small></div>
+    <div class="kpi"><dt>Covered by the rule</dt><dd>${fmt(n.covered)}</dd><small>${fmt(n.exempt)} exempt (federal, tribal) · ${fmt(n.mayBeExempt)} possibly exempt, not counted</small></div>
     <div class="kpi"><dt><i class="dot ok"></i>Compliant</dt><dd>${share("pass").toFixed(1)}%</dd>
       <div class="bar" role="img" aria-label="${fmt(n.pass)} compliant, ${fmt(n.amber)} not machine readable, ${fmt(n.fail)} not compliant"><i style="width:${share("pass")}%;background:var(--ok)"></i><i style="width:${share("amber")}%;background:var(--warn)"></i><i style="width:${share("fail")}%;background:var(--bad)"></i></div></div>
     <div class="kpi"><dt>Price files listed</dt><dd>${fmt(totals.price_files)}</dd><small>${totals.total_gb ? `${fmt(Math.round(totals.total_gb))} GB in all` : "Distinct links"}</small></div>
@@ -67,9 +67,11 @@ function renderKpis(totals, generated) {
 // ---------- Map and side summary ----------
 const stackBar = (s) => {
   const t = s.total || 1;
-  return `<div class="stack" aria-hidden="true">${["pass", "amber", "fail", "exempt"].map((k) => `<i style="width:${(s[k] / t) * 100}%;background:var(--${{ pass: "ok", amber: "warn", fail: "bad", exempt: "exempt" }[k]})"></i>`).join("")}</div>`;
+  return `<div class="stack" aria-hidden="true">${["pass", "amber", "fail", "mayBeExempt", "exempt"].map((k) => `<i style="width:${(s[k] / t) * 100}%;background:var(--${{ pass: "ok", amber: "warn", fail: "bad", mayBeExempt: "exempt-soft", exempt: "exempt" }[k]})"></i>`).join("")}</div>`;
 };
-const breakdown = (s) => `<dl class="breakdown">${["pass", "amber", "fail", "exempt"].map((k) => `<div><dt><i class="dot ${STATUS[k].cls}"></i>${STATUS[k].label}</dt><dd>${fmt(s[k])}</dd></div>`).join("")}</dl>`;
+// Possibly exempt hospitals (#18) are a group of their own, not a status, so they are listed after the four statuses.
+const GROUPS = { ...STATUS, mayBeExempt: { label: "Possibly exempt", cls: "maybe" } };
+const breakdown = (s) => `<dl class="breakdown">${["pass", "amber", "fail", "mayBeExempt", "exempt"].map((k) => `<div><dt><i class="dot ${GROUPS[k].cls}"></i>${GROUPS[k].label}</dt><dd>${fmt(s[k])}</dd></div>`).join("")}</dl>`;
 const rankItem = (s, i) => `<li><button type="button" data-st="${esc(s.abbr)}"><span class="pos">${i + 1}</span><span class="tag">${esc(s.abbr)}</span><span class="rank-name">${esc(s.name)}</span><span class="mini"><i style="width:${s.pct * 100}%"></i></span><b>${Math.round(s.pct * 100)}%</b></button></li>`;
 
 function renderSummary() {

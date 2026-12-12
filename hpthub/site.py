@@ -403,12 +403,15 @@ def build() -> Path:
 
     crawled = cat[cat["match_status"] != ""]
     h1 = cat.drop_duplicates("ccn")
-    covered = int(((h1["hpt_exempt"] != "True") & ~h1["exempt_note"].str.startswith("possibly")).sum())
+    possibly_m = (h1["hpt_exempt"] != "True") & h1["exempt_note"].str.startswith("possibly")
+    possibly = int(possibly_m.sum())
+    covered = int(((h1["hpt_exempt"] != "True") & ~possibly_m).sum())
     lines = [
         "# Hospital Price Transparency Hub",
         "",
         f"{cat['ccn'].nunique():,} US hospitals active in the CMS Provider of Services ({covered:,} covered by the "
-        f"price transparency rule; {cat['ccn'].nunique() - covered:,} exempt), each with its website, its `cms-hpt.txt` "
+        f"price transparency rule; {cat['ccn'].nunique() - covered - possibly:,} exempt; {possibly:,} state psychiatric "
+        f"hospitals possibly exempt, not yet verified), each with its website, its `cms-hpt.txt` "
         f"and a direct link to every price file. Full table: [`data/catalog.csv`](data/catalog.csv). "
         "Sources: every active hospital in the CMS Provider of Services Q3 2026, with bed counts "
         "(`BED_CNT`, per CCN), names from CMS [Hospital General Information]"

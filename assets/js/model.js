@@ -43,7 +43,7 @@ const words = (s) => String(s ?? "").split(/\s+/).filter(Boolean);
 export const confidenceLevel = (n) => (n >= HIGH_CONFIDENCE ? "high" : n >= MEDIUM_CONFIDENCE ? "medium" : "low");
 
 function statusOf(r) {
-  if (r.hpt_exempt === "True" || String(r.exempt_note).startsWith("possibly")) return "exempt";
+  if (r.hpt_exempt === "True") return "exempt";
   if (r.txt_check === "pass") return "pass";
   if (r.txt_check === "fail") return "fail";
   return "amber";
@@ -91,6 +91,9 @@ export function buildHospitals(data) {
       ownership: r.ownership, beds: +r.beds || 0, campuses: +r.n_campuses || 0,
       system: r.system, owners: r.owners, publicParent: r.public_parent,
       status, reason: status === "exempt" ? r.exempt_note : r.txt_check_reason,
+      // State psychiatric hospitals: exempt only if purely forensic (45 CFR 180.30(b)(3)), which public data does not show.
+      // Their own result is kept; summarize() counts them on their own, outside the compliance share.
+      mayBeExempt: r.hpt_exempt !== "True" && String(r.exempt_note).startsWith("possibly"),
       domain: r.hpt_txt_domain, accessIssue: r.hpt_txt_access_issue, source: r.hpt_txt_source, txtUrl: r.hpt_txt_url,
       matchStatus: r.match_status, confidence, eins, ein990: r.ein_990,
       npis: words(r.npis), npiSource: r.npi_source, careCompare: r.care_compare,
@@ -135,19 +138,19 @@ export function einLink(ein, h, { exempt, fac }) {
   return { title: `Not a tax-exempt organization${h.owners ? `. Owners (CMS): ${h.owners}` : ""}` };
 }
 
-const emptyCounts = () => ({ total: 0, pass: 0, amber: 0, fail: 0, exempt: 0 });
+const emptyCounts = () => ({ total: 0, pass: 0, amber: 0, fail: 0, exempt: 0, mayBeExempt: 0 });
 const withShare = (c) => {
-  const covered = c.total - c.exempt;
+  const covered = c.total - c.exempt - c.mayBeExempt;
   return { ...c, covered, pct: covered ? c.pass / covered : 0 };
 };
 
-// Counts for the nation and for each state. Exempt hospitals are counted but are not part of the share.
+// Counts for the nation and for each state. Exempt and possibly exempt hospitals are counted but are not part of the share.
 export function summarize(hospitals) {
   const nation = emptyCounts();
   const states = {};
   for (const h of hospitals) {
     const s = (states[h.state] ??= emptyCounts());
-    for (const c of [nation, s]) { c.total++; c[h.status]++; }
+    for (const c of [nation, s]) { c.total++; c[h.mayBeExempt ? "mayBeExempt" : h.status]++; }
   }
   return {
     nation: withShare(nation),
