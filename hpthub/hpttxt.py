@@ -1,8 +1,9 @@
 """Parse the CMS `cms-hpt.txt` discovery file.
 
-Since 2025 every hospital must publish a plain-text file at the root of its
-public website (``https://<domain>/cms-hpt.txt``) that lists one block per
-hospital location::
+Since January 1, 2024 (45 CFR 180.50(d)(6)) every hospital must publish a
+plain-text file at the root of its public website
+(``https://<domain>/cms-hpt.txt``) that lists one block per hospital
+location::
 
     location-name: West Mercy Hospital
     source-page-url: https://westmercy.org/price-transparency
@@ -32,6 +33,7 @@ _KEY_ALIASES = {
     "location_name": "location-name",
     "locationname": "location-name",
     "location": "location-name",
+    "hospital_location_name": "location-name",
     "source_page_url": "source-page-url",
     "sourcepageurl": "source-page-url",
     "source-page": "source-page-url",
@@ -195,7 +197,8 @@ def _fields(line: str) -> list[tuple[str, str]]:
 
 
 def _norm_key(raw: str) -> str | None:
-    k = raw.strip().lower().replace(" ", "-")
+    # any run of spaces, hyphens and underscores between the words counts as one hyphen ("contact -name")
+    k = re.sub(r"[\s_-]+", "-", raw.strip().lower())
     if k in KNOWN_KEYS:
         return k
     return _KEY_ALIASES.get(k) or _KEY_ALIASES.get(k.replace("-", "_"))
