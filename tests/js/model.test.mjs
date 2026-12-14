@@ -27,7 +27,9 @@ test("status comes from the check and the exemption fields", () => {
   assert.equal(status({ txt_check: "blocked" }), "amber");
   assert.equal(status({ txt_check: "unknown" }), "amber");
   assert.equal(status({ txt_check: "pass", hpt_exempt: "True" }), "exempt");
-  assert.equal(status({ txt_check: "", exempt_note: "possibly exempt: state psychiatric hospital" }), "exempt");
+  // #18: a possibly exempt state psychiatric hospital keeps its own result
+  assert.equal(status({ txt_check: "fail", exempt_note: "possibly exempt: state psychiatric hospital" }), "fail");
+  assert.equal(status({ txt_check: "pass", exempt_note: "possibly exempt: state psychiatric hospital" }), "pass");
   assert.equal(status({ txt_check: "pass", exempt_note: "not exempt" }), "pass");
 });
 
@@ -114,6 +116,20 @@ test("the CSV has one row per price file, one row for a hospital without files, 
   assert.equal(text.split("\r\n").length, 4);
 });
 
+test("each CSV row keeps the website and cms-hpt.txt that listed its own price file", () => {
+  const hs = build([
+    row({ ccn: "1", mrf_url: "https://a.org/1.csv", hpt_txt_domain: "a.org", hpt_txt_url: "https://a.org/cms-hpt.txt" }),
+    row({ ccn: "1", mrf_url: "https://b.org/2.csv", hpt_txt_domain: "b.org", hpt_txt_url: "https://b.org/cms-hpt.txt",
+      hpt_txt_access_issue: "refused automated access (HTTP 403)" }),
+  ]);
+  const rows = exportRows(hs);
+  const col = (name) => rows[0].indexOf(name);
+  assert.deepEqual(rows.slice(1).map((r) => [r[col("hpt_txt_domain")], r[col("hpt_txt_url")], r[col("hpt_txt_access_issue")]]), [
+    ["a.org", "https://a.org/cms-hpt.txt", ""],
+    ["b.org", "https://b.org/cms-hpt.txt", "refused automated access (HTTP 403)"],
+  ]);
+});
+
 test("words like constructor in data never reach Object.prototype", () => {
   const [h] = build([row({ name: "CONSTRUCTOR HOSPITAL", facility_type: "constructor", state: "ZZ", ein: "__proto__" })]);
   assert.equal(h.name, "Constructor Hospital");
@@ -136,4 +152,17 @@ test("the CSV keeps the CMS spelling of the hospital name", () => {
   const rows = exportRows(build([row({ name: "PEACEHEALTH ST JOHN MEDICAL CTR", mrf_url: "https://a.org/1" })]));
   assert.equal(rows[1][rows[0].indexOf("cms_name")], "PEACEHEALTH ST JOHN MEDICAL CTR");
   assert.equal(rows[1][rows[0].indexOf("name")], "Peacehealth St John Medical CTR");
+});
+
+test("#18: possibly exempt hospitals keep their result but are counted on their own, outside the share", () => {
+  const hs = build([
+    row({ ccn: "1", state: "CA", txt_check: "pass" }),
+    row({ ccn: "2", state: "CA", txt_check: "fail", exempt_note: "possibly exempt: state psychiatric hospital" }),
+    row({ ccn: "3", state: "CA", hpt_exempt: "True", exempt_note: "exempt: federal (VA)" }),
+  ]);
+  assert.deepEqual(hs.map((h) => h.mayBeExempt), [false, true, false]);
+  const { nation } = summarize(hs);
+  assert.equal(hs[1].status, "fail");
+  assert.deepEqual([nation.total, nation.covered, nation.exempt, nation.mayBeExempt, nation.pass, nation.fail], [3, 1, 1, 1, 1, 0]);
+  assert.equal(nation.pct, 1);
 });
