@@ -359,12 +359,47 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
                                    for c, n, ci in rivals.get(d, []) if c != ccn), default=(0.0, 0))
         return best_owner[key]
 
+    raw_owner: dict[tuple[str, str, str], float] = {}
+
+    def rival_raw(d: str, loc: str, ccn: str, rs: float) -> float:
+        """Best name_score (no city bonus) among rivals whose hospital_score equals ``rs``."""
+        key = (d, loc, ccn)
+        if key not in raw_owner:
+            raw_owner[key] = max((name_score(n, loc) for c, n, ci in rivals.get(d, [])
+                                  if c != ccn and hospital_score(n, ci, loc) == rs), default=0.0)
+        return raw_owner[key]
+
     def owns(sc: float, d: str, loc: str, h) -> bool:
         """This hospital keeps the entry unless a rival on the domain scores higher
         and names at least as many of the entry's distinctive words (so
-        "Saint Thomas Rutherford" stays with the Rutherford hospital)."""
+        "Saint Thomas Rutherford" stays with the Rutherford hospital).
+
+        On a tie, the name without the city bonus decides: two hospitals in the same
+        city both get the bonus and can both reach 1.0, so "Houston Methodist West
+        Hospital" would otherwise go to Houston Methodist Hospital as well (#19)."""
         rs, rc = owner_score(d, loc, h["ccn"])
-        return sc >= rs or loc_cover(h["name"], h.get("city", ""), loc, common.get(d, frozenset())) > rc
+        cover = loc_cover(h["name"], h.get("city", ""), loc, common.get(d, frozenset()))
+        if sc == rs and cover <= rc and name_score(h["name"], loc) < rival_raw(d, loc, h["ccn"], rs):
+            return False
+        return sc >= rs or cover > rc
+
+    # Entries that a registry hospital owns on one of its domains. The same file is
+    # sometimes served on another domain where a different hospital is the only one
+    # listed, and the sole-hospital fallback below must not hand it to that one (#19).
+    # An entry counts as owned when a hospital would keep it: at or above the threshold
+    # and within 0.12 of that hospital's best entry on the domain, as below.
+    claimed: dict[tuple[str, str], set[str]] = {}
+    for d, g in by_domain.items():
+        locs = list(zip(g["location_name"], g["mrf_url"]))
+        for c, n, ci in rivals.get(d, []):
+            scores = [hospital_score(n, ci, loc) for loc, _ in locs]
+            top = max(scores, default=0.0)
+            for (loc, url), sc in zip(locs, scores):
+                if sc >= threshold and sc >= top - 0.12:
+                    claimed.setdefault((str(loc).strip().lower(), str(url)), set()).add(c)
+
+    def owned_elsewhere(e, ccn: str) -> bool:
+        return bool(claimed.get((str(e["location_name"]).strip().lower(), str(e["mrf_url"])), set()) - {ccn})
 
     overrides = load_location_overrides()
     out = []
@@ -415,7 +450,7 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
             # If this CCN is the only registry hospital using the domain, every
             # entry on it that no other hospital claims belongs to it (e.g. a
             # system filing under one CCN, or a renamed hospital).
-            sole = [t for t in scored if len(rivals.get(t[1], [])) <= 1]
+            sole = [t for t in scored if len(rivals.get(t[1], [])) <= 1 and not owned_elsewhere(t[2], h["ccn"])]
             if sole:
                 good, status = sole, "matched-sole"
         if not good and h.get("city"):
