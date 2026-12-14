@@ -86,6 +86,49 @@ def test_sole_hospital_on_domain_gets_unclaimed_entries():
     assert m.loc[0, "match_status"] == "matched-sole"
 
 
+def test_same_city_siblings_each_keep_only_their_own_entry():
+    """#19: both Houston hospitals get the city bonus and reach 1.0 on both entries; the
+    name without the bonus decides, so neither takes the other's price file."""
+    reg = pd.DataFrame([
+        {"ccn": "450358", "name": "Houston Methodist Hospital", "city": "Houston", "state": "TX", "beds": "1",
+         "domains": "houstonmethodist.org"},
+        {"ccn": "670077", "name": "Houston Methodist West Hospital", "city": "Houston", "state": "TX", "beds": "1",
+         "domains": "houstonmethodist.org"},
+    ])
+    doms = pd.DataFrame([{"domain": "houstonmethodist.org", "found": True}])
+    ent = pd.DataFrame([
+        {"domain": "houstonmethodist.org", "location_name": "Houston Methodist Hospital", "mrf_url": "main", "source_page_url": ""},
+        {"domain": "houstonmethodist.org", "location_name": "Houston Methodist West Hospital", "mrf_url": "west", "source_page_url": ""},
+    ])
+    m = match(reg, doms, ent)
+    assert m.groupby("ccn")["mrf_url"].apply(list).to_dict() == {"450358": ["main"], "670077": ["west"]}
+
+
+def test_sole_hospital_does_not_get_entries_another_hospital_owns_elsewhere():
+    """#19: mercycares.com serves the same cms-hpt.txt as trinityhealthofne.org. Mercy Medical
+    Center (220066) is the only registry hospital on mercycares.com, but the Connecticut
+    hospitals on it are owned on trinityhealthofne.org, so Mercy must not get them."""
+    reg = pd.DataFrame([
+        {"ccn": "220066", "name": "Mercy Medical Ctr", "city": "Springfield", "state": "MA", "beds": "1",
+         "domains": "mercycares.com"},
+        {"ccn": "070002", "name": "St Francis Hospital & Medical Center", "city": "Hartford", "state": "CT", "beds": "1",
+         "domains": "trinityhealthofne.org"},
+        {"ccn": "073025", "name": "Mount Sinai Rehabilitation Hospital Inc", "city": "Hartford", "state": "CT", "beds": "1",
+         "domains": "trinityhealthofne.org"},
+    ])
+    doms = pd.DataFrame([{"domain": d, "found": True} for d in ("mercycares.com", "trinityhealthofne.org")])
+    ent = pd.DataFrame([
+        {"domain": d, "location_name": loc, "mrf_url": url, "source_page_url": ""}
+        for d in ("mercycares.com", "trinityhealthofne.org")
+        for loc, url in (("Saint Francis Hospital and Medical Center", "sf"), ("Mount Sinai Rehabilitation Hospital", "ms"))
+    ])
+    m = match(reg, doms, ent)
+    mercy = m[m["ccn"] == "220066"]
+    assert "matched-sole" not in set(mercy["match_status"])
+    assert set(m.loc[m["ccn"] == "070002", "mrf_url"]) == {"sf"}
+    assert set(m.loc[m["ccn"] == "073025", "mrf_url"]) == {"ms"}
+
+
 def test_hospital_score_city_bonus():
     from hpthub.discover import hospital_score, name_score
     base = name_score("Beaumont Hospital - Dearborn", "Corewell Health Dearborn")
